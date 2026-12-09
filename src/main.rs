@@ -1,5 +1,5 @@
 use anyhow::{anyhow, bail, Context, Result};
-use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone};
+use jiff::{civil::Date, tz::TimeZone, Timestamp, ToSpan, ZonedDateTime};
 use clap::{Parser, Subcommand};
 use flate2::{read::GzDecoder, Compression, GzBuilder};
 use regex::{Regex, RegexBuilder};
@@ -93,26 +93,28 @@ fn short_start(text: &str, max_len: usize) -> String {
     }
 }
 
-fn ms_to_local(ms: i64) -> Option<DateTime<Local>> {
+fn ms_to_local(ms: i64) -> Option<ZonedDateTime> {
     if ms == 0 {
         None
     } else {
-        Local.timestamp_millis_opt(ms).single()
+        Timestamp::from_millisecond(ms)
+            .ok()
+            .map(|ts| ts.to_zoned_datetime(TimeZone::system()))
     }
 }
 
 fn ms_to_iso(ms: i64) -> Option<String> {
-    ms_to_local(ms).map(|dt| dt.to_rfc3339())
+    ms_to_local(ms).map(|zdt| zdt.strftime("%Y-%m-%dT%H:%M:%S%.f%:z").to_string())
 }
 
 fn ms_to_short_dt(ms: i64) -> String {
     ms_to_local(ms)
-        .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
+        .map(|zdt| zdt.strftime("%Y-%m-%d %H:%M").to_string())
         .unwrap_or_else(|| "-".to_string())
 }
 
 fn ms_to_date(ms: i64) -> Option<String> {
-    ms_to_local(ms).map(|dt| dt.format("%Y-%m-%d").to_string())
+    ms_to_local(ms).map(|zdt| zdt.strftime("%Y-%m-%d").to_string())
 }
 
 fn write_reproducible_gzip(path: &Path, data: &[u8]) -> Result<()> {
@@ -334,21 +336,23 @@ fn parse_target_window(date_str: &str) -> Result<Option<(String, i64, i64)>> {
     if trimmed.is_empty() {
         return Ok(None);
     }
-    let date = NaiveDate::parse_from_str(trimmed, "%Y-%m-%d")
+    let date = Date::strptime("%Y-%m-%d", trimmed)
         .map_err(|_| anyhow!("Invalid date. Use YYYY-MM-DD"))?;
-    let naive_dt = date.and_hms_opt(0, 0, 0).unwrap();
-    let local_dt = Local
-        .from_local_datetime(&naive_dt)
-        .single()
-        .ok_or_else(|| anyhow!("Ambiguous local time"))?;
+    let local_zdt = date
+        .at(0, 0, 0, 0)
+        .to_zoned_datetime(TimeZone::system())
+        .map_err(|_| anyhow!("Ambiguous or invalid local time"))?;
 
-    let start_ms = (local_dt - Duration::days(1)).timestamp_millis();
-    let end_ms = (local_dt + Duration::days(2)).timestamp_millis();
-    Ok(Some((
-        date.format("%Y-%m-%d").to_string(),
-        start_ms,
-        end_ms,
-    )))
+    let start_ms = local_zdt
+        .checked_sub(1.days())?
+        .timestamp()
+        .as_millisecond();
+    let end_ms = local_zdt
+        .checked_add(2.days())?
+        .timestamp()
+        .as_millisecond();
+
+    Ok(Some((date.to_string(), start_ms, end_ms)))
 }
 
 fn detect_duplicates(chapters: &[ChapterJson]) -> Vec<(String, String, Vec<ChapterJson>)> {
