@@ -1,4 +1,4 @@
-use flate2::{write::GzEncoder, Compression};
+use flate2::{Compression, write::GzEncoder};
 use serde_json::Value;
 use std::fs::{self, File};
 use std::io::Write;
@@ -30,7 +30,7 @@ fn encode_varint(mut val: u64, out: &mut Vec<u8>) {
 }
 
 fn push_varint_field(field_num: u32, val: u64, out: &mut Vec<u8>) {
-    encode_varint(((field_num as u64) << 3) | 0, out);
+    encode_varint((field_num as u64) << 3, out);
     encode_varint(val, out);
 }
 
@@ -102,7 +102,12 @@ fn test_unpack_deterministic_tz_and_window_filter() {
     // Pin TZ=Asia/Jakarta on the child process so CI runners produce identical output
     let output = Command::new(bin)
         .env("TZ", "Asia/Jakarta")
-        .args(["unpack", backup_path.to_str().unwrap(), "--date", "2026-06-15"])
+        .args([
+            "unpack",
+            backup_path.to_str().unwrap(),
+            "--date",
+            "2026-06-15",
+        ])
         .output()
         .expect("failed to execute binary");
 
@@ -216,4 +221,3 @@ fn test_compile_dedup_and_repack_roundtrip() {
 
     let _ = fs::remove_dir_all(&dir);
 }
-

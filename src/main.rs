@@ -1,14 +1,14 @@
-use anyhow::{anyhow, bail, Context, Result};
-use jiff::{civil::Date, tz::TimeZone, Timestamp, ToSpan, ZonedDateTime};
+use anyhow::{Context, Result, anyhow, bail};
 use clap::{Parser, Subcommand};
-use flate2::{read::GzDecoder, Compression, GzBuilder};
+use flate2::{Compression, GzBuilder, read::GzDecoder};
+use jiff::{Timestamp, ToSpan, ZonedDateTime, civil::Date, tz::TimeZone};
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use terminal_size::{terminal_size, Width};
+use terminal_size::{Width, terminal_size};
 
 #[derive(Parser)]
 #[command(
@@ -336,8 +336,8 @@ fn parse_target_window(date_str: &str) -> Result<Option<(String, i64, i64)>> {
     if trimmed.is_empty() {
         return Ok(None);
     }
-    let date = Date::strptime("%Y-%m-%d", trimmed)
-        .map_err(|_| anyhow!("Invalid date. Use YYYY-MM-DD"))?;
+    let date =
+        Date::strptime("%Y-%m-%d", trimmed).map_err(|_| anyhow!("Invalid date. Use YYYY-MM-DD"))?;
     let local_zdt = date
         .at(0, 0, 0, 0)
         .to_zoned_datetime(TimeZone::system())
@@ -369,14 +369,14 @@ fn detect_duplicates(chapters: &[ChapterJson]) -> Vec<(String, String, Vec<Chapt
             .or_default()
             .push(ch);
 
-        if ch.chapter_number >= 0.0 {
-            if let Some(ref f_date) = ch.date_fetch_date {
-                let num_bits = (ch.chapter_number * 1000.0).round() as i64;
-                by_num_date
-                    .entry((num_bits, f_date.as_str()))
-                    .or_default()
-                    .push(ch);
-            }
+        if ch.chapter_number >= 0.0
+            && let Some(ref f_date) = ch.date_fetch_date
+        {
+            let num_bits = (ch.chapter_number * 1000.0).round() as i64;
+            by_num_date
+                .entry((num_bits, f_date.as_str()))
+                .or_default()
+                .push(ch);
         }
     }
 
@@ -470,41 +470,40 @@ fn cmd_unpack(backup_file: &Path, date_opt: Option<String>) -> Result<()> {
 
         let mut chapters = Vec::new();
         for rec in &m_fields {
-            if rec.field_num == 16 {
-                if let ProtoVal::Bytes(ch_bytes) = &rec.val {
-                    let c_fields = parse_proto_ordered(ch_bytes)?;
-                    let ch_url = get_string(&c_fields, 1);
-                    let ch_name = get_string(&c_fields, 2);
-                    let scanlator = get_string(&c_fields, 3);
-                    let date_fetch = get_varint(&c_fields, 7).unwrap_or(0) as i64;
-                    let date_upload = get_varint(&c_fields, 8).unwrap_or(0) as i64;
-                    let raw_f32 = get_f32(&c_fields, 9);
-                    let ch_num = ((raw_f32 as f64) * 1000.0).round() / 1000.0;
+            if rec.field_num == 16
+                && let ProtoVal::Bytes(ch_bytes) = &rec.val
+            {
+                let c_fields = parse_proto_ordered(ch_bytes)?;
+                let ch_url = get_string(&c_fields, 1);
+                let ch_name = get_string(&c_fields, 2);
+                let scanlator = get_string(&c_fields, 3);
+                let date_fetch = get_varint(&c_fields, 7).unwrap_or(0) as i64;
+                let date_upload = get_varint(&c_fields, 8).unwrap_or(0) as i64;
+                let raw_f32 = get_f32(&c_fields, 9);
+                let ch_num = ((raw_f32 as f64) * 1000.0).round() / 1000.0;
 
-                    let ch_info = ChapterJson {
-                        name: ch_name,
-                        chapter_number: ch_num,
-                        scanlator,
-                        url: ch_url,
-                        date_fetch_ms: date_fetch,
-                        date_fetch_date: ms_to_date(date_fetch),
-                        date_fetch_short: ms_to_short_dt(date_fetch),
-                        date_fetch_iso: ms_to_iso(date_fetch),
-                        date_upload_ms: date_upload,
-                        date_upload_short: ms_to_short_dt(date_upload),
-                        date_upload_iso: ms_to_iso(date_upload),
-                    };
+                let ch_info = ChapterJson {
+                    name: ch_name,
+                    chapter_number: ch_num,
+                    scanlator,
+                    url: ch_url,
+                    date_fetch_ms: date_fetch,
+                    date_fetch_date: ms_to_date(date_fetch),
+                    date_fetch_short: ms_to_short_dt(date_fetch),
+                    date_fetch_iso: ms_to_iso(date_fetch),
+                    date_upload_ms: date_upload,
+                    date_upload_short: ms_to_short_dt(date_upload),
+                    date_upload_iso: ms_to_iso(date_upload),
+                };
 
-                    if let Some((_, start_ms, end_ms)) = &target_window {
-                        if (*start_ms <= date_fetch && date_fetch <= *end_ms)
-                            || (*start_ms <= date_upload && date_upload <= *end_ms)
-                        {
-                            date_matches.push((idx, title.clone(), ch_info.clone()));
-                        }
-                    }
-
-                    chapters.push(ch_info);
+                if let Some((_, start_ms, end_ms)) = &target_window
+                    && ((*start_ms <= date_fetch && date_fetch <= *end_ms)
+                        || (*start_ms <= date_upload && date_upload <= *end_ms))
+                {
+                    date_matches.push((idx, title.clone(), ch_info.clone()));
                 }
+
+                chapters.push(ch_info);
             }
         }
 
@@ -751,11 +750,11 @@ fn patch_manga(
             _ => None,
         };
 
-        if let Some(k) = key {
-            if !seen_keys.insert(k) {
-                removed_dups += 1;
-                continue;
-            }
+        if let Some(k) = key
+            && !seen_keys.insert(k)
+        {
+            removed_dups += 1;
+            continue;
         }
 
         let mut base_bytes = orig_by_url.get(&ch_j.url).copied();
@@ -855,7 +854,7 @@ fn cmd_compile(
     for entry in &edited_library {
         let blocked_src = entry
             .source_id
-            .map_or(false, |id| source_blacklist.contains(&id));
+            .is_some_and(|id| source_blacklist.contains(&id));
         let blocked_title = title_patterns.iter().any(|p| p.is_match(&entry.title));
 
         if blocked_src || blocked_title {
