@@ -1,8 +1,9 @@
 [package]
 name = "mihon-tool"
 version = "0.1.0"
-edition = "2021"
-author = "ddCeka"
+edition = "2024"
+authors = ["ddCeka"]
+description = "A lightweight CLI toolkit for inspecting, deduplicating, editing, and repacking Mihon / Tachiyomi backup files"
 license = "MIT"
 
 [dependencies]
@@ -13,4 +14,4 @@ flate2 = "1.0"
 regex = "1.10"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-terminal_size = "0.3"
+terminal_size = "0.4"
