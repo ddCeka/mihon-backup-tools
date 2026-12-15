@@ -17,6 +17,8 @@ serde_json = "1.0"
 terminal_size = "0.4"
 
 [profile.release]
-strip = true
+opt-level = "z"
 lto = true
 codegen-units = 1
+strip = true
+panic = "abort"
